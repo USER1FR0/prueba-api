@@ -7,6 +7,7 @@ import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../cuenta/domain/entities/cuenta.dart';
 import '../providers/admin_providers.dart';
+import '../../../transaccion/presentation/providers/transaccion_providers.dart';
 
 /// Apartado para que el ejecutivo ABONE saldo a una cuenta (suma al saldo actual).
 class AdminAsignarSaldoPage extends ConsumerStatefulWidget {
@@ -19,10 +20,19 @@ class AdminAsignarSaldoPage extends ConsumerStatefulWidget {
 class _AdminAsignarSaldoPageState extends ConsumerState<AdminAsignarSaldoPage> {
   final _monto = TextEditingController();
   final _otp = TextEditingController();
+  bool _bioDisponible = false;
   bool _cargando = false;
 
   double get _montoVal => double.tryParse(_monto.text) ?? 0;
   double get _nuevoSaldo => widget.cuenta.saldo + _montoVal;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.read(biometricServiceProvider).disponible().then((v) {
+      if (mounted) setState(() => _bioDisponible = v);
+    });
+  }
 
   @override
   void dispose() {
@@ -35,22 +45,27 @@ class _AdminAsignarSaldoPageState extends ConsumerState<AdminAsignarSaldoPage> {
         _monto.text = v.toStringAsFixed(2);
       });
 
-  Future<void> _abonar() async {
+  Future<void> _abonar({bool biometrico = false}) async {
     final m = _montoVal;
     if (m <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Ingresa un monto mayor a cero')));
       return;
     }
-    if (_otp.text.trim().length != 6) {
+    if (biometrico) {
+      final ok = await ref.read(biometricServiceProvider)
+          .confirmar(motivo: 'Confirma el abono con tu biometria');
+      if (!ok) return;
+    } else if (_otp.text.trim().length != 6) {
       ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Ingresa el codigo de Google Authenticator (6 digitos)')));
       return;
     }
     setState(() => _cargando = true);
     try {
-      await ref.read(adminRepositoryProvider)
-          .asignarSaldo(widget.cuenta.numeroCuenta, m, _otp.text.trim());
+      await ref.read(adminRepositoryProvider).asignarSaldo(
+          widget.cuenta.numeroCuenta, m, biometrico ? '' : _otp.text.trim(),
+          confirmadoBiometrico: biometrico);
       ref.invalidate(cuentasAdminProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -182,6 +197,20 @@ class _AdminAsignarSaldoPageState extends ConsumerState<AdminAsignarSaldoPage> {
                   child: Text('Abonar saldo'),
                 ),
               ),
+              if (_bioDisponible) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: (_cargando || _montoVal <= 0) ? null : () => _abonar(biometrico: true),
+                    icon: const Icon(Icons.fingerprint),
+                    label: const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 10),
+                      child: Text('Abonar con huella / rostro'),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

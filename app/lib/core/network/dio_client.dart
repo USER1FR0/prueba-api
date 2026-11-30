@@ -11,6 +11,9 @@ class DioClient {
   final Dio dio;
   final TokenStorage _tokenStorage;
 
+  /// Se invoca cuando una peticion AUTENTICADA recibe 401 (sesion desplazada o expirada).
+  void Function()? onSesionExpirada;
+
   DioClient(this._tokenStorage)
       : dio = Dio(BaseOptions(
           baseUrl: AppConfig.baseUrl + AppConfig.apiPrefix,
@@ -25,6 +28,15 @@ class DioClient {
           options.headers['Authorization'] = 'Bearer $token';
         }
         handler.next(options);
+      },
+      onError: (e, handler) {
+        // 401 en una peticion que llevaba token => la sesion fue desplazada/expirada
+        // (p. ej. se inicio sesion en otro dispositivo). Notificamos para cerrar sesion.
+        final teniaToken = e.requestOptions.headers.containsKey('Authorization');
+        if (e.response?.statusCode == 401 && teniaToken) {
+          onSesionExpirada?.call();
+        }
+        handler.next(e);
       },
     ));
   }

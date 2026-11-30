@@ -127,7 +127,20 @@ class ComprobantePage extends StatelessWidget {
     return b.toString();
   }
 
-  Future<void> _compartir() => Share.share(_texto(), subject: 'Comprobante GestoPago');
+  Future<void> _compartir() async {
+    try {
+      final bytes = await _pdf();
+      final ref = tx.referenciaOperacion;
+      await Share.shareXFiles(
+        [XFile.fromData(bytes, name: 'comprobante_$ref.pdf', mimeType: 'application/pdf')],
+        subject: 'Comprobante GestoPago',
+        text: 'Comprobante GestoPago',
+      );
+    } catch (_) {
+      // Respaldo: si no se puede compartir el PDF, comparte el texto.
+      await Share.share(_texto(), subject: 'Comprobante GestoPago');
+    }
+  }
 
   Future<void> _correo() async {
     final uri = Uri(

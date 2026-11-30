@@ -72,19 +72,15 @@ class CompraController extends StateNotifier<CompraState> {
       referencia: referencia,
     );
 
-    // Movil con biometria disponible: factor local -> ejecuta sin OTP.
-    if (await _biometric.disponible()) {
-      final ok = await _biometric.confirmar(motivo: 'Confirma tu compra');
-      if (!ok) {
-        state = const CompraState(status: CompraStatus.error, mensaje: 'No se confirmo tu identidad.');
-        return;
-      }
-      await _ejecutar(confirmadoBiometrico: true);
-      return;
-    }
-
-    // Web (o sin biometria): pedir el codigo de Google Authenticator (TOTP, offline).
+    // Mostramos el paso de 2FA: en movil el usuario elige biometria o codigo; en web, codigo.
     state = const CompraState(status: CompraStatus.otpEnviado);
+  }
+
+  /// Confirmacion por biometria (movil): factor local -> ejecuta sin OTP.
+  Future<void> confirmarBiometrico() async {
+    final ok = await _biometric.confirmar(motivo: 'Confirma tu compra');
+    if (!ok) return;
+    await _ejecutar(confirmadoBiometrico: true);
   }
 
   /// Paso 2 (web): confirma con el codigo recibido por correo.

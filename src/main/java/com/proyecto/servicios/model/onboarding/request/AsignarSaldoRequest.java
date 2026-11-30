@@ -23,7 +23,9 @@ public class AsignarSaldoRequest {
     @Digits(integer = 12, fraction = 2, message = "El monto tiene un formato invalido")
     private BigDecimal monto;
 
-    @NotBlank(message = "El codigo de Google Authenticator es obligatorio")
-    @Schema(description = "Codigo TOTP del ejecutivo para confirmar el abono (operacion riesgosa)")
+    @Schema(description = "Codigo TOTP del ejecutivo (obligatorio salvo que confirmadoBiometrico sea true)")
     private String codigoOtp;
+
+    @Schema(description = "Movil: true cuando el abono se confirmo con biometria")
+    private boolean confirmadoBiometrico;
 }

@@ -11,7 +11,8 @@ abstract class AdminRepository {
   Future<List<Cuenta>> buscarCuentas({String? numeroCuenta, int? clienteId, String? estatus});
   Future<void> crearCuenta(int clienteId, double? saldoInicial);
   Future<void> cambiarEstatusCuenta(String numeroCuenta, String estatus);
-  Future<void> asignarSaldo(String numeroCuenta, double monto, String codigoOtp);
+  Future<void> asignarSaldo(String numeroCuenta, double monto, String codigoOtp,
+      {bool confirmadoBiometrico});
 
   Future<List<UsuarioResumen>> buscarUsuarios({bool? activo});
   Future<void> cambiarEstatusUsuario(int id, bool activo);
