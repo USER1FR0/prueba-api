@@ -13,8 +13,9 @@ import java.time.Instant;
 import java.util.Date;
 
 /**
- * Genera y valida tokens JWT firmados con HS256. El secreto proviene de una
- * variable de entorno (security.jwt.secret).
+ * Genera y valida tokens JWT firmados con HS256. El token lleva el rol (autorizacion)
+ * y un jti que identifica la sesion (exclusividad server-side). El secreto proviene de
+ * una variable de entorno (security.jwt.secret).
  */
 @Component
 public class JwtProvider {
@@ -38,12 +39,17 @@ public class JwtProvider {
     /** Resultado de la generacion: token + instantes de emision y expiracion. */
     public record TokenGenerado(String token, Instant emitidoEn, Instant expiraEn, long expiraEnMs) {}
 
-    public TokenGenerado generar(String correo) {
+    /** Datos extraidos de un token valido. */
+    public record DatosToken(String correo, String rol, String jti) {}
+
+    public TokenGenerado generar(String correo, String rol, String jti) {
         Instant ahora = Instant.now();
         Instant exp = ahora.plusMillis(expirationMs);
         String token = Jwts.builder()
                 .issuer(issuer)
                 .subject(correo)
+                .id(jti)
+                .claim("rol", rol)
                 .issuedAt(Date.from(ahora))
                 .expiration(Date.from(exp))
                 .signWith(key)
@@ -52,10 +58,10 @@ public class JwtProvider {
     }
 
     /**
-     * Valida la firma y la expiracion y devuelve el subject (correo).
+     * Valida la firma y la expiracion y devuelve correo, rol y jti.
      * Lanza TokenInvalidoException si el token no es valido o esta vencido.
      */
-    public String validarYObtenerCorreo(String token) {
+    public DatosToken validar(String token) {
         try {
             Claims claims = Jwts.parser()
                     .verifyWith(key)
@@ -63,7 +69,7 @@ public class JwtProvider {
                     .build()
                     .parseSignedClaims(token)
                     .getPayload();
-            return claims.getSubject();
+            return new DatosToken(claims.getSubject(), claims.get("rol", String.class), claims.getId());
         } catch (JwtException | IllegalArgumentException e) {
             throw new TokenInvalidoException("Token invalido o expirado");
         }

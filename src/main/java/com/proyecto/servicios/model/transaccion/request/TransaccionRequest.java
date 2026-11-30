@@ -45,4 +45,16 @@ public class TransaccionRequest {
     @Schema(description = "Referencia del servicio a pagar (pago de servicios)")
     @Size(max = 100, message = "La referencia no puede exceder 100 caracteres")
     private String referencia;
+
+    // ----- Confirmacion 2FA de la operacion -----
+    @Schema(description = "Token temporal del OTP de confirmacion (web). Se obtiene de /transacciones/otp")
+    @Size(max = 80)
+    private String preAuthToken;
+
+    @Schema(description = "Codigo OTP de confirmacion (web)")
+    @Size(max = 10)
+    private String codigoOtp;
+
+    @Schema(description = "true si el cliente ya confirmo con biometria en el dispositivo movil (sustituye al OTP)")
+    private boolean confirmadoBiometrico;
 }

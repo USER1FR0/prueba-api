@@ -37,17 +37,20 @@ public class CuentaServiceImpl implements CuentaService {
     private final CuentaMapper cuentaMapper;
     private final BigDecimal saldoInicialPorDefecto;
     private final int longitudNumeroCuenta;
+    private final com.proyecto.servicios.service.auth.CorreoService correoService;
 
     public CuentaServiceImpl(CuentaRepository cuentaRepository,
                              ClienteRepository clienteRepository,
                              CuentaMapper cuentaMapper,
                              @Value("${onboarding.cuenta.saldo-inicial}") BigDecimal saldoInicialPorDefecto,
-                             @Value("${onboarding.cuenta.longitud-numero}") int longitudNumeroCuenta) {
+                             @Value("${onboarding.cuenta.longitud-numero}") int longitudNumeroCuenta,
+                             com.proyecto.servicios.service.auth.CorreoService correoService) {
         this.cuentaRepository = cuentaRepository;
         this.clienteRepository = clienteRepository;
         this.cuentaMapper = cuentaMapper;
         this.saldoInicialPorDefecto = saldoInicialPorDefecto;
         this.longitudNumeroCuenta = longitudNumeroCuenta;
+        this.correoService = correoService;
     }
 
     @Override
@@ -60,6 +63,14 @@ public class CuentaServiceImpl implements CuentaService {
     @Transactional
     public CuentaResponse crearCuenta(CuentaRequest request) {
         return crear(buscarClienteActivo(request.getClienteId()), request.getSaldoInicial());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CuentaResponse> consultarPorCorreo(String correo) {
+        Cliente cliente = clienteRepository.findByCorreo(correo)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No se localizo el cliente de la sesion."));
+        return consultarPorCliente(cliente.getId());
     }
 
     @Override
@@ -79,6 +90,23 @@ public class CuentaServiceImpl implements CuentaService {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
+    public CuentaResponse abonarSaldo(String numeroCuenta, java.math.BigDecimal monto) {
+        Cuenta cuenta = cuentaRepository.findByNumeroCuenta(numeroCuenta)
+                .orElseThrow(() -> new com.proyecto.servicios.exception.RecursoNoEncontradoException(
+                        "No existe la cuenta indicada."));
+        cuenta.setSaldo(cuenta.getSaldo().add(monto));
+        Cuenta guardada = cuentaRepository.save(cuenta);
+        if (guardada.getCliente() != null && guardada.getCliente().getCorreo() != null) {
+            correoService.enviarAbono(
+                    guardada.getCliente().getCorreo(),
+                    guardada.getNumeroCuenta(),
+                    monto.toPlainString(),
+                    guardada.getSaldo().toPlainString());
+        }
+        return cuentaMapper.toResponse(guardada);
+    }
+
     @Transactional(readOnly = true)
     public SaldoResponse consultarSaldo(String numeroCuenta) {
         Cuenta cuenta = buscarPorNumero(numeroCuenta);

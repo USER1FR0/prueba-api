@@ -33,15 +33,18 @@ public class ConciliacionTransaccionesJob {
     private final RegistroSaldoService registroSaldo;
     private final GestoPagoTxGateway gateway;
     private final ZoneId zonaHoraria;
+    private final int timeoutMin;
 
     public ConciliacionTransaccionesJob(TransaccionRepository transaccionRepository,
                                         RegistroSaldoService registroSaldo,
                                         GestoPagoTxGateway gateway,
-                                        @Value("${gestopago.tx.zona-horaria}") String zonaHoraria) {
+                                        @Value("${gestopago.tx.zona-horaria}") String zonaHoraria,
+                                        @Value("${gestopago.tx.confirmacion-timeout-min:15}") int timeoutMin) {
         this.transaccionRepository = transaccionRepository;
         this.registroSaldo = registroSaldo;
         this.gateway = gateway;
         this.zonaHoraria = ZoneId.of(zonaHoraria);
+        this.timeoutMin = timeoutMin;
     }
 
     @Scheduled(fixedDelayString = "${gestopago.tx.confirmacion-ms:60000}",
@@ -52,6 +55,16 @@ public class ConciliacionTransaccionesJob {
                 EstadoTransaccion.EN_CONFIRMACION, ahora.minusHours(24), ahora.minusSeconds(SEGUNDOS_ESPERA_MINIMA));
         for (Transaccion tx : candidatas) {
             conciliar(tx);
+        }
+
+        // Cierre forzado: las que siguen EN_CONFIRMACION mas del timeout se rechazan
+        // y se les devuelve el saldo (no pueden quedar infinitamente en confirmacion).
+        List<Transaccion> atoradas = transaccionRepository.findByEstadoAndFechaCreacionBefore(
+                EstadoTransaccion.EN_CONFIRMACION, ahora.minusMinutes(timeoutMin));
+        for (Transaccion tx : atoradas) {
+            log.warn("tx={} atorada EN_CONFIRMACION > {} min -> se rechaza y devuelve saldo",
+                    tx.getReferenciaOperacion(), timeoutMin);
+            registroSaldo.devolver(tx.getId(), null, EstadoTransaccion.RECHAZADA);
         }
     }
 

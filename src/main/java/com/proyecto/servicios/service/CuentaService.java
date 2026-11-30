@@ -14,6 +14,9 @@ public interface CuentaService {
     /** Crea la cuenta inicial del cliente recien dado de alta (saldo opcional). */
     CuentaResponse crearCuentaInicialParaCliente(Long clienteId, BigDecimal saldoInicial);
 
+    /** El ejecutivo abona saldo a una cuenta. */
+    CuentaResponse abonarSaldo(String numeroCuenta, BigDecimal monto);
+
     /** Crea una cuenta a partir de un request de alta. */
     CuentaResponse crearCuenta(CuentaRequest request);
 
@@ -22,6 +25,9 @@ public interface CuentaService {
 
     /** Lista las cuentas de un cliente (uso interno para armar el ClienteResponse). */
     List<CuentaResponse> consultarPorCliente(Long clienteId);
+
+    /** Cuentas del cliente autenticado (resuelto por su correo). */
+    List<CuentaResponse> consultarPorCorreo(String correo);
 
     /** Consulta el saldo de una cuenta por su numero. */
     SaldoResponse consultarSaldo(String numeroCuenta);

@@ -26,7 +26,21 @@ public interface TransaccionRepository extends JpaRepository<Transaccion, Long> 
     List<Transaccion> findByCuenta_IdAndEstadoInAndFechaCreacionAfter(
             Long cuentaId, List<EstadoTransaccion> estados, LocalDateTime desde);
 
+    /** Historial: operaciones exitosas (APLICADA) de un cliente, por correo, mas recientes primero. */
+    java.util.List<Transaccion> findByCuenta_Cliente_CorreoAndEstadoOrderByFechaCreacionDesc(
+            String correo, EstadoTransaccion estado, org.springframework.data.domain.Pageable pageable);
+
+    /** Historial completo: todas las operaciones del cliente (cualquier estado), mas recientes primero. */
+    java.util.List<Transaccion> findByCuenta_Cliente_CorreoOrderByFechaCreacionDesc(
+            String correo, org.springframework.data.domain.Pageable pageable);
+
+    java.util.List<Transaccion> findByCuenta_Cliente_IdOrderByFechaCreacionDesc(
+            Long clienteId, org.springframework.data.domain.Pageable pageable);
+
     /** Candidatas a conciliar con confirmTx. */
     List<Transaccion> findByEstadoAndFechaCreacionBetweenOrderByFechaCreacion(
             EstadoTransaccion estado, LocalDateTime desde, LocalDateTime hasta);
+
+    /** Transacciones en un estado y creadas antes de una fecha (para forzar cierre de atoradas). */
+    List<Transaccion> findByEstadoAndFechaCreacionBefore(EstadoTransaccion estado, LocalDateTime antesDe);
 }

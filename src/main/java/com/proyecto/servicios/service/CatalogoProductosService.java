@@ -9,4 +9,6 @@ public interface CatalogoProductosService {
     long sincronizar();
 
     List<ProductoDocument> consultar();
+
+    com.proyecto.servicios.model.catalogo.response.CatalogoPaginaResponse consultarPaginado(int page, int perPage);
 }

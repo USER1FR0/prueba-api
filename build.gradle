@@ -2,7 +2,7 @@ plugins {
     id 'jacoco'
     id 'io.spring.dependency-management' version '1.1.0'
     id 'org.springframework.boot' version '3.3.6'//Versión de componentes de spring boot
-    id 'org.sonarqube' version '4.0.0.2929'
+    id 'org.sonarqube' version '6.0.1.5171'
     id "org.owasp.dependencycheck" version "8.1.2"
     id 'com.github.ben-manes.versions' version '0.46.0'
     id 'java'
@@ -72,6 +72,8 @@ dependencies {
     //Soporte adicional  herramientas de desarrollo
     implementation 'org.apache.opennlp:opennlp-tools:2.2.0'
     implementation 'org.projectlombok:lombok:1.18.38'
+    //2FA TOTP (Google Authenticator)
+    implementation 'dev.samstevens.totp:totp:1.7.1'
 
     developmentOnly 'org.springframework.boot:spring-boot-devtools'
     compileOnly 'org.projectlombok:lombok:1.18.38'
@@ -107,15 +109,25 @@ springBoot {
 
 sonarqube {
     properties {
-        property "sonar.exclusions", "**/App.java,**/model/**,**/entity/**,**/enums/**,**/config/**,**/controller/**,**/service/configuracion/**"
+        property "sonar.projectKey", "gestopago-api"
+        property "sonar.host.url", System.getProperty("sonar.host.url", "http://localhost:9000")
+        property "sonar.projectName", "GestoPago API"
+        property "sonar.coverage.jacoco.xmlReportPaths", "${layout.buildDirectory.get()}/reports/jacoco/test/jacocoTestReport.xml"
+        // Alcance de la medicion: SOLO la capa de servicios (implementaciones) y las configuraciones.
+        property "sonar.inclusions", "**/service/**,**/config/**"
+        // No cuentan para COBERTURA (siguen analizandose): configs (sin logica unitaria)
+        // y los servicios de integracion que solo llaman a la API de GestoPago.
+        property "sonar.coverage.exclusions", "**/config/**,**/service/GestoPago*,**/service/impl/GestoPago*,**/service/configuracion/**"
     }
 }
 jacocoTestReport {
+    dependsOn test
     reports {
-        reports {
-            xml.required=true
-        }
+        xml.required = true
     }
+}
+tasks.named('test') {
+    finalizedBy jacocoTestReport
 }
 
 //ejecutar applicación dentro de contenedor

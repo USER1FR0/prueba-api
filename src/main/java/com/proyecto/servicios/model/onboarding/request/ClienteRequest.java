@@ -73,11 +73,11 @@ public class ClienteRequest {
     @Size(max = 100, message = "La ocupacion no puede exceder 100 caracteres")
     private String ocupacion;
 
-    @NotBlank(message = "La empresa es obligatoria")
+    // Empresa opcional (ej. estudiantes, independientes, hogar).
     @Size(max = 100, message = "La empresa no puede exceder 100 caracteres")
     private String empresa;
 
-    @NotNull(message = "El ingreso mensual es obligatorio")
+    // Ingreso mensual opcional ("No aplica" -> null). Si viene, debe ser positivo.
     @DecimalMin(value = "0.0", inclusive = false, message = "El ingreso mensual debe ser mayor a cero")
     @Digits(integer = 12, fraction = 2, message = "El ingreso mensual tiene un formato invalido")
     private BigDecimal ingresoMensual;

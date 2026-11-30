@@ -102,6 +102,10 @@ public class RegistroSaldoService {
     }
 
     private static void guardarRespuesta(Transaccion tx, ResultadoProveedor resultado) {
+        if (resultado == null) {
+            tx.setTextoProveedor(recortar("Cerrada por timeout de confirmacion", MAX_TEXTO));
+            return;
+        }
         SendTxRespuestaXml xml = resultado.xml();
         if (xml == null) {
             tx.setTextoProveedor(recortar(resultado.error(), MAX_TEXTO));
