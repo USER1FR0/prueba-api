@@ -82,10 +82,15 @@ public class CuentaController {
         if (admin.getRol() != Rol.ADMIN) {
             throw new ReglaNegocioException("Solo un ejecutivo puede asignar saldo.");
         }
-        if (!Boolean.TRUE.equals(admin.getTotpEnrolado())
-                || request.getCodigoOtp() == null || request.getCodigoOtp().isBlank()
-                || !totpService.validar(admin.getTotpSecret(), request.getCodigoOtp())) {
-            throw new CredencialesInvalidasException("Codigo de Google Authenticator invalido.");
+        if (!Boolean.TRUE.equals(admin.getTotpEnrolado())) {
+            throw new CredencialesInvalidasException("Configura Google Authenticator antes de abonar.");
+        }
+        // 2FA: biometria (movil) O codigo TOTP (web/movil).
+        if (!request.isConfirmadoBiometrico()) {
+            if (request.getCodigoOtp() == null || request.getCodigoOtp().isBlank()
+                    || !totpService.validar(admin.getTotpSecret(), request.getCodigoOtp())) {
+                throw new CredencialesInvalidasException("Codigo de Google Authenticator invalido.");
+            }
         }
         return ResponseEntity.ok(ApiResponse.ok(
                 cuentaService.abonarSaldo(request.getNumeroCuenta(), request.getMonto())));

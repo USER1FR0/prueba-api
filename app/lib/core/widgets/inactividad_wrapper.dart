@@ -21,11 +21,32 @@ class _InactividadWrapperState extends ConsumerState<InactividadWrapper> {
   static const _idle = Duration(seconds: 50);
   Timer? _timer;
   bool _avisoAbierto = false;
+  bool _cerrandoPorSesion = false;
 
   @override
   void initState() {
     super.initState();
     _reiniciar();
+    // Cuando una peticion autenticada recibe 401 (sesion abierta en otro dispositivo),
+    // cerramos sesion y mandamos a login.
+    ref.read(dioClientProvider).onSesionExpirada = _sesionExpirada;
+  }
+
+  void _sesionExpirada() {
+    if (_cerrandoPorSesion || !_autenticado) return;
+    _cerrandoPorSesion = true;
+    _timer?.cancel();
+    Future.microtask(() async {
+      await ref.read(authControllerProvider.notifier).logout();
+      ref.read(routerProvider).go('/login');
+      final ctx = rootNavigatorKey.currentContext;
+      if (ctx != null) {
+        ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
+          content: Text('Tu sesion se abrio en otro dispositivo.'),
+        ));
+      }
+      _cerrandoPorSesion = false;
+    });
   }
 
   @override

@@ -56,9 +56,14 @@ class AdminRepositoryImpl implements AdminRepository {
   }
 
   @override
-  Future<void> asignarSaldo(String numeroCuenta, double monto, String codigoOtp) async {
-    await _client.post('/cuentas/asignar-saldo',
-        data: {'numeroCuenta': numeroCuenta, 'monto': monto, 'codigoOtp': codigoOtp});
+  Future<void> asignarSaldo(String numeroCuenta, double monto, String codigoOtp,
+      {bool confirmadoBiometrico = false}) async {
+    await _client.post('/cuentas/asignar-saldo', data: {
+      'numeroCuenta': numeroCuenta,
+      'monto': monto,
+      'codigoOtp': codigoOtp,
+      'confirmadoBiometrico': confirmadoBiometrico,
+    });
   }
 
   @override

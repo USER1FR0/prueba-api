@@ -83,7 +83,7 @@ class UsuarioServiceImplTest {
 
         service.inactivarPorCliente(1L);
 
-        assertTrue(u.getActivo());
+        assertFalse(u.getActivo());
         verify(usuarioRepository).save(u);
     }
 

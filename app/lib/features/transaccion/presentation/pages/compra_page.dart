@@ -26,6 +26,7 @@ class _CompraPageState extends ConsumerState<CompraPage> {
   final _monto = TextEditingController();
   final _codigo = TextEditingController();
   bool _navego = false;
+  bool _bioDisponible = false;
 
   bool get _pideTelefono => widget.producto.esRecarga && !widget.producto.esCanjeable;
 
@@ -35,6 +36,9 @@ class _CompraPageState extends ConsumerState<CompraPage> {
     if (widget.producto.precio != null) {
       _monto.text = widget.producto.precio!.toStringAsFixed(2);
     }
+    ref.read(biometricServiceProvider).disponible().then((v) {
+      if (mounted) setState(() => _bioDisponible = v);
+    });
   }
 
   @override
@@ -266,6 +270,20 @@ class _CompraPageState extends ConsumerState<CompraPage> {
                             ),
                           ),
                         ),
+                        if (_bioDisponible) ...[
+                          const SizedBox(height: 4),
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              onPressed: () => ref.read(compraControllerProvider.notifier).confirmarBiometrico(),
+                              icon: const Icon(Icons.fingerprint),
+                              label: const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 10),
+                                child: Text('Confirmar con huella / rostro'),
+                              ),
+                            ),
+                          ),
+                        ],
                         TextButton(
                           onPressed: () => ref.read(compraControllerProvider.notifier).reiniciar(),
                           child: const Text('Cancelar'),

@@ -94,14 +94,22 @@ public class AuthServiceImpl implements AuthService {
         Usuario usuario = usuarioRepository.findById(usuarioId)
                 .orElseThrow(() -> new CredencialesInvalidasException(CREDENCIALES_INVALIDAS));
 
-        if (!totpService.validar(usuario.getTotpSecret(), request.getCodigo())) {
-            throw new CredencialesInvalidasException("Codigo invalido. Revisa Google Authenticator.");
-        }
-
-        if (!Boolean.TRUE.equals(usuario.getTotpEnrolado())) {
-            usuario.setTotpEnrolado(true);
-            usuarioRepository.save(usuario);
-            log.info("Usuario {} enrolado en TOTP", usuario.getCorreo());
+        if (request.isConfirmadoBiometrico()) {
+            // Biometria como 2do factor (movil). Solo si YA esta enrolado: el enrolamiento
+            // exige el codigo TOTP para probar que la cuenta configuro el Authenticator.
+            if (!Boolean.TRUE.equals(usuario.getTotpEnrolado())) {
+                throw new CredencialesInvalidasException("Configura Google Authenticator la primera vez.");
+            }
+        } else {
+            if (request.getCodigo() == null || request.getCodigo().isBlank()
+                    || !totpService.validar(usuario.getTotpSecret(), request.getCodigo())) {
+                throw new CredencialesInvalidasException("Codigo invalido. Revisa Google Authenticator.");
+            }
+            if (!Boolean.TRUE.equals(usuario.getTotpEnrolado())) {
+                usuario.setTotpEnrolado(true);
+                usuarioRepository.save(usuario);
+                log.info("Usuario {} enrolado en TOTP", usuario.getCorreo());
+            }
         }
 
         // Exclusividad de sesion: si ya hay una activa y no se fuerza, SesionService lanza conflicto (409).

@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../providers/auth_providers.dart';
+import '../../../transaccion/presentation/providers/transaccion_providers.dart';
 import '../providers/auth_state.dart';
 
 /// Segundo factor con Google Authenticator (TOTP).
@@ -20,6 +21,27 @@ class OtpPage extends ConsumerStatefulWidget {
 
 class _OtpPageState extends ConsumerState<OtpPage> {
   final _codigo = TextEditingController();
+  bool _bioDisponible = false;
+  bool _usandoBiometrico = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checarBiometrico();
+  }
+
+  Future<void> _checarBiometrico() async {
+    final ok = await ref.read(biometricServiceProvider).disponible();
+    if (mounted) setState(() => _bioDisponible = ok);
+  }
+
+  Future<void> _biometrico() async {
+    final ok = await ref.read(biometricServiceProvider)
+        .confirmar(motivo: 'Confirma tu identidad para iniciar sesion');
+    if (!ok) return;
+    _usandoBiometrico = true;
+    ref.read(authControllerProvider.notifier).verificar('', confirmadoBiometrico: true);
+  }
 
   @override
   void dispose() {
@@ -45,7 +67,14 @@ class _OtpPageState extends ConsumerState<OtpPage> {
         ],
       ),
     );
-    if (forzar == true) _verificar(forzar: true);
+    if (forzar == true) {
+      if (_usandoBiometrico) {
+        ref.read(authControllerProvider.notifier)
+            .verificar('', forzarSesion: true, confirmadoBiometrico: true);
+      } else {
+        _verificar(forzar: true);
+      }
+    }
   }
 
   @override
@@ -140,6 +169,26 @@ class _OtpPageState extends ConsumerState<OtpPage> {
                     ),
                   ),
                 ),
+                if (!enrolar && _bioDisponible) ...[
+                  const SizedBox(height: 14),
+                  Row(children: const [
+                    Expanded(child: Divider()),
+                    Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Text('o', style: TextStyle(color: AppTheme.gris))),
+                    Expanded(child: Divider()),
+                  ]),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: cargando ? null : _biometrico,
+                      icon: const Icon(Icons.fingerprint),
+                      label: const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Text('Iniciar con huella / rostro'),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

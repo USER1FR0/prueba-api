@@ -16,8 +16,9 @@ class AuthRepositoryImpl implements AuthRepository {
 
   @override
   Future<Sesion> verificarOtp(String preAuthToken, String codigo,
-      {bool forzarSesion = false}) async {
-    final sesion = await _remote.verificarOtp(preAuthToken, codigo, forzarSesion);
+      {bool forzarSesion = false, bool confirmadoBiometrico = false}) async {
+    final sesion = await _remote.verificarOtp(preAuthToken, codigo, forzarSesion,
+        confirmadoBiometrico: confirmadoBiometrico);
     await _tokenStorage.guardar(sesion.token);
     return sesion;
   }

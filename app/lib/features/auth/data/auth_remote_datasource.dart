@@ -15,11 +15,13 @@ class AuthRemoteDataSource {
     return PreAuthResponseModel.fromJson(datos as Map<String, dynamic>);
   }
 
-  Future<Sesion> verificarOtp(String preAuthToken, String codigo, bool forzarSesion) async {
+  Future<Sesion> verificarOtp(String preAuthToken, String codigo, bool forzarSesion,
+      {bool confirmadoBiometrico = false}) async {
     final datos = await _client.post('/auth/verificar-otp', data: {
       'preAuthToken': preAuthToken,
       'codigo': codigo,
       'forzarSesion': forzarSesion,
+      'confirmadoBiometrico': confirmadoBiometrico,
     });
     return LoginResponseModel.fromJson(datos as Map<String, dynamic>);
   }

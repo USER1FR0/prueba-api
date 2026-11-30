@@ -7,7 +7,7 @@ abstract class AuthRepository {
   Future<PreAuth> login(String correo, String password);
 
   /// Paso 2: valida el OTP y abre sesion. [forzarSesion] cierra una sesion previa.
-  Future<Sesion> verificarOtp(String preAuthToken, String codigo, {bool forzarSesion});
+  Future<Sesion> verificarOtp(String preAuthToken, String codigo, {bool forzarSesion, bool confirmadoBiometrico});
 
   /// Cierra la sesion activa en el servidor y borra el token local.
   Future<void> logout();

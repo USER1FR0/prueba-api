@@ -56,12 +56,13 @@ class AuthController extends StateNotifier<AuthState> {
     }
   }
 
-  Future<void> verificar(String codigo, {bool forzarSesion = false}) async {
+  Future<void> verificar(String codigo, {bool forzarSesion = false, bool confirmadoBiometrico = false}) async {
     final preAuth = state.preAuth;
     if (preAuth == null) return;
     state = state.copyWith(status: AuthStatus.cargando, error: null, conflictoSesion: false);
     try {
-      final sesion = await _verificar(preAuth.preAuthToken, codigo, forzarSesion: forzarSesion);
+      final sesion = await _verificar(preAuth.preAuthToken, codigo,
+          forzarSesion: forzarSesion, confirmadoBiometrico: confirmadoBiometrico);
       state = state.copyWith(status: AuthStatus.autenticado, sesion: sesion, error: null);
     } on ApiException catch (e) {
       if (e.esSesionActiva) {
