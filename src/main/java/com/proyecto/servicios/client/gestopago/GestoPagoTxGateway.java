@@ -5,13 +5,10 @@ import com.proyecto.servicios.model.gestopago.SendTxRespuestaXml;
 import com.proyecto.servicios.security.CifradoGestoPago;
 import com.proyecto.servicios.service.GestoPagoTokenService;
 import feign.FeignException;
-import jakarta.xml.bind.JAXBContext;
-import jakarta.xml.bind.JAXBException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import java.io.StringReader;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -29,7 +26,6 @@ public class GestoPagoTxGateway {
     private final GestoPagoTxClient txClient;
     private final GestoPagoTokenService tokenService;
     private final CifradoGestoPago cifrado;
-    private final JAXBContext contextoXml;
     private final Integer idDistribuidor;
     private final String codigoDispositivo;
     private final String password;
@@ -41,7 +37,7 @@ public class GestoPagoTxGateway {
                               @Value("${gestopago.auth.id-distribuidor}") Integer idDistribuidor,
                               @Value("${gestopago.auth.codigo-dispositivo}") String codigoDispositivo,
                               @Value("${gestopago.auth.password}") String password,
-                              @Value("${gestopago.tx.api-key:}") String apiKey) throws JAXBException {
+                              @Value("${gestopago.tx.api-key:}") String apiKey) {
         this.txClient = txClient;
         this.tokenService = tokenService;
         this.cifrado = cifrado;
@@ -49,7 +45,6 @@ public class GestoPagoTxGateway {
         this.codigoDispositivo = codigoDispositivo;
         this.password = password;
         this.apiKey = (apiKey == null || apiKey.isBlank()) ? null : apiKey;
-        this.contextoXml = JAXBContext.newInstance(SendTxRespuestaXml.class);
     }
 
     /**
@@ -119,15 +114,14 @@ public class GestoPagoTxGateway {
         if (cuerpo == null || cuerpo.isBlank()) {
             return ResultadoProveedor.sinRespuesta(cuerpo, "Respuesta vacia de GestoPago");
         }
-        try {
-            SendTxRespuestaXml xml = (SendTxRespuestaXml)
-                    contextoXml.createUnmarshaller().unmarshal(new StringReader(cuerpo));
-            log.info("GestoPago {} codigo={}", metodo, xml.codigo());
-            return ResultadoProveedor.respuesta(xml, cuerpo);
-        } catch (JAXBException ex) {
-            log.error("XML de GestoPago {} ilegible: {}", metodo, ex.getMessage());
+        SendTxRespuestaXml xml = SendTxRespuestaXml.parse(cuerpo);
+        if (xml == null) {
+            String crudo = cuerpo.length() > 1500 ? cuerpo.substring(0, 1500) + "...(truncado)" : cuerpo;
+            log.error("XML de GestoPago {} ilegible | CUERPO CRUDO >>> {}", metodo, crudo);
             return ResultadoProveedor.sinRespuesta(cuerpo, "Respuesta de GestoPago no reconocida");
         }
+        log.info("GestoPago {} codigo={} autorizacion={}", metodo, xml.codigo(), xml.autorizacion());
+        return ResultadoProveedor.respuesta(xml, cuerpo);
     }
 
     private String token() {

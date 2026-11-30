@@ -1,8 +1,12 @@
 package com.proyecto.servicios.service.auth.impl;
 
+import com.proyecto.servicios.catalogo.Rol;
 import com.proyecto.servicios.entity.auth.Usuario;
 import com.proyecto.servicios.exception.ConflictoException;
 import com.proyecto.servicios.exception.RecursoNoEncontradoException;
+import com.proyecto.servicios.exception.ReglaNegocioException;
+import com.proyecto.servicios.repositories.onboarding.ClienteRepository;
+import com.proyecto.servicios.service.CuentaService;
 import com.proyecto.servicios.model.auth.response.UsuarioResponse;
 import com.proyecto.servicios.repositories.auth.UsuarioRepository;
 import com.proyecto.servicios.service.auth.UsuarioService;
@@ -20,10 +24,15 @@ public class UsuarioServiceImpl implements UsuarioService {
 
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
+    private final ClienteRepository clienteRepository;
+    private final CuentaService cuentaService;
 
-    public UsuarioServiceImpl(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder) {
+    public UsuarioServiceImpl(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder,
+                              ClienteRepository clienteRepository, CuentaService cuentaService) {
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
+        this.clienteRepository = clienteRepository;
+        this.cuentaService = cuentaService;
     }
 
     @Override
@@ -37,7 +46,10 @@ public class UsuarioServiceImpl implements UsuarioService {
         usuario.setClienteId(clienteId);
         usuario.setCorreo(correo);
         usuario.setPasswordHash(passwordEncoder.encode(rawPassword));
-        usuario.setActivo(true);
+        usuario.setActivo(true); // el correo ya se verifico antes del registro (pre-registro)
+        // El PRIMER usuario registrado es el ejecutivo (ADMIN); los demas, clientes.
+        boolean esPrimero = usuarioRepository.count() == 0;
+        usuario.setRol(esPrimero ? Rol.ADMIN : Rol.CLIENTE);
         Usuario guardado = usuarioRepository.save(usuario);
         log.info("Usuario de acceso creado para cliente {}", clienteId);
         return guardado;
@@ -82,13 +94,36 @@ public class UsuarioServiceImpl implements UsuarioService {
     public UsuarioResponse cambiarEstatus(Long id, Boolean activo) {
         Usuario usuario = usuarioRepository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No se localizo ningun usuario con el id " + id + "."));
+        // Un ejecutivo no se puede dar de baja a si mismo ni a otro admin (evita bloquear la administracion).
+        if (Boolean.FALSE.equals(activo) && usuario.getRol() == Rol.ADMIN) {
+            throw new ReglaNegocioException("No se puede inactivar a un ejecutivo (ADMIN).");
+        }
         usuario.setActivo(activo);
-        return toResponse(usuarioRepository.save(usuario));
+        Usuario guardado = usuarioRepository.save(usuario);
+        // Consistencia usuario<->cliente: el estatus se cascadea al cliente y sus cuentas.
+        if (usuario.getClienteId() != null) {
+            clienteRepository.findById(usuario.getClienteId()).ifPresent(c -> {
+                c.setActivo(activo);
+                clienteRepository.save(c);
+            });
+            if (Boolean.FALSE.equals(activo)) {
+                cuentaService.inactivarCuentasDeCliente(usuario.getClienteId());
+            }
+        }
+        return toResponse(guardado);
     }
 
     private UsuarioResponse toResponse(Usuario u) {
         return new UsuarioResponse(
                 u.getId(), u.getClienteId(), u.getCorreo(), u.getActivo(),
                 u.getFechaCreacion(), u.getFechaActualizacion());
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public boolean esAdminPorCliente(Long clienteId) {
+        return usuarioRepository.findByClienteId(clienteId)
+                .map(u -> u.getRol() == com.proyecto.servicios.catalogo.Rol.ADMIN)
+                .orElse(false);
     }
 }

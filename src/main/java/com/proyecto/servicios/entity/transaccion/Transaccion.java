@@ -41,6 +41,12 @@ public class Transaccion {
     @Column(name = "id_producto", nullable = false, updatable = false)
     private Integer idProducto;
 
+    @Column(name = "producto_nombre", length = 150)
+    private String productoNombre;
+
+    @Column(name = "servicio_nombre", length = 150)
+    private String servicioNombre;
+
     @Column(name = "telefono", length = 20, updatable = false)
     private String telefono;
 

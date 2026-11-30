@@ -15,6 +15,8 @@ public record TransaccionResponse(
         BigDecimal saldoCuenta,
         Integer idServicio,
         Integer idProducto,
+        String nombreProducto,
+        String servicio,
         BigDecimal monto,
         String numAutorizacion,
         String codigoProveedor,

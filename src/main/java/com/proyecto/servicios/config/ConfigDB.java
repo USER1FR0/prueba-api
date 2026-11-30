@@ -48,11 +48,16 @@ public class ConfigDB {
             config.setPassword(env.getProperty("spring.datasource.password"));
             config.setUsername(env.getProperty("spring.datasource.username"));
             config.setMaximumPoolSize(10);
-            config.setMaxLifetime(240000);
-            config.setConnectionTimeout(5000);
+            config.setMinimumIdle(1);
+            // Neon (serverless) cierra conexiones ociosas y hace "cold start" de varios segundos.
+            config.setConnectionTimeout(30000);          // espera hasta 30s por una conexion (cold start)
+            config.setMaxLifetime(180000);               // recicla antes del idle-timeout de Neon (~5 min)
+            config.setKeepaliveTime(30000);              // pinguea conexiones ociosas y descarta las muertas
+            config.setIdleTimeout(60000);
             config.setValidationTimeout(5000);
-            config.setMinimumIdle(2);
-            config.setConnectionTestQuery("SELECT 1");
+            // Sin connectionTestQuery: Hikari usa Connection.isValid() (JDBC4), que valida al prestar
+            // y detecta "connection has been closed" antes de entregarla.
+            config.setInitializationFailTimeout(-1);     // no tumbar el arranque si Neon esta frio
             config.setPoolName("sfDatasource");
 
         }catch (Exception e){

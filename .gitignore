@@ -44,3 +44,9 @@ bin/
 
 # Variables de entorno (secretos)
 .env
+
+### Locales / basura ###
+hs_err_pid*.log
+replay_pid*.log
+Claude outputs/
+docker

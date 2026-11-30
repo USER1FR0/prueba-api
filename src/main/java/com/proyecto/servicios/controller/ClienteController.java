@@ -1,6 +1,7 @@
 package com.proyecto.servicios.controller;
 
 import com.proyecto.servicios.model.common.ApiResponse;
+import com.proyecto.servicios.model.onboarding.response.DisponibilidadResponse;
 import com.proyecto.servicios.model.onboarding.request.ClienteFiltroRequest;
 import com.proyecto.servicios.model.onboarding.request.ClienteRequest;
 import com.proyecto.servicios.model.onboarding.request.ClienteUpdateRequest;
@@ -12,6 +13,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -32,6 +34,32 @@ public class ClienteController {
     @PostMapping
     public ResponseEntity<ApiResponse<ClienteResponse>> registrar(@Valid @RequestBody ClienteRequest request) {
         return new ResponseEntity<>(ApiResponse.ok(clienteService.registrar(request)), HttpStatus.CREATED);
+    }
+
+    @Operation(summary = "Mi perfil",
+            description = "Devuelve los datos del cliente autenticado (resuelto por el token).")
+    @GetMapping("/mi-perfil")
+    public ResponseEntity<ApiResponse<ClienteResponse>> miPerfil() {
+        String correo = SecurityContextHolder.getContext().getAuthentication().getName();
+        return ResponseEntity.ok(ApiResponse.ok(clienteService.consultarPorCorreo(correo)));
+    }
+
+    @Operation(summary = "Editar mi perfil (cliente)",
+            description = "El cliente actualiza SUS datos basicos. No cambia correo, CURP, RFC ni saldo.")
+    @PatchMapping("/mi-perfil")
+    public ResponseEntity<ApiResponse<ClienteResponse>> editarMiPerfil(@Valid @RequestBody ClienteUpdateRequest request) {
+        String correo = SecurityContextHolder.getContext().getAuthentication().getName();
+        return ResponseEntity.ok(ApiResponse.ok(clienteService.actualizarMiPerfil(correo, request)));
+    }
+
+    @Operation(summary = "Verificar disponibilidad",
+            description = "Indica si correo, CURP y/o RFC estan libres. Publico, para validar durante el registro por pasos.")
+    @GetMapping("/disponibilidad")
+    public ResponseEntity<ApiResponse<DisponibilidadResponse>> disponibilidad(
+            @RequestParam(required = false) String correo,
+            @RequestParam(required = false) String curp,
+            @RequestParam(required = false) String rfc) {
+        return ResponseEntity.ok(ApiResponse.ok(clienteService.disponibilidad(correo, curp, rfc)));
     }
 
     @Operation(summary = "Buscar clientes (filtros combinables)",

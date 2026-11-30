@@ -21,4 +21,6 @@ public interface UsuarioService {
 
     /** Activa o inactiva un usuario por id. */
     UsuarioResponse cambiarEstatus(Long id, Boolean activo);
+    /** true si el usuario ligado a ese cliente es ADMIN (ejecutivo). */
+    boolean esAdminPorCliente(Long clienteId);
 }

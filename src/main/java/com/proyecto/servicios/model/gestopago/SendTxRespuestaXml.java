@@ -1,40 +1,40 @@
 package com.proyecto.servicios.model.gestopago;
 
-import jakarta.xml.bind.annotation.XmlAccessType;
-import jakarta.xml.bind.annotation.XmlAccessorType;
-import jakarta.xml.bind.annotation.XmlElement;
-import jakarta.xml.bind.annotation.XmlRootElement;
 import lombok.Getter;
 import lombok.Setter;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
+
+import javax.xml.parsers.DocumentBuilderFactory;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 
 /**
- * Respuesta XML de sendTx.do / confirmTx.do (contrato real de GestoPago):
+ * Respuesta de sendTx.do / confirmTx.do de GestoPago.
+ *
+ * GestoPago responde con raiz &lt;RESPONSE&gt; y el detalle anidado en &lt;MENSAJE&gt;:
  * <pre>
- * &lt;AUTORIZACION&gt;
+ * &lt;RESPONSE&gt;
  *   &lt;NUM_AUTORIZACION&gt;-1&lt;/NUM_AUTORIZACION&gt;
- *   &lt;CODIGO_MENSAJE&gt;03&lt;/CODIGO_MENSAJE&gt;
- *   &lt;MENSAJE&gt;...&lt;/MENSAJE&gt;
- * &lt;/AUTORIZACION&gt;
+ *   &lt;MENSAJE&gt;&lt;CODIGO&gt;55&lt;/CODIGO&gt;&lt;TEXTO&gt;...&lt;/TEXTO&gt;&lt;ID_TX&gt;-1&lt;/ID_TX&gt;&lt;/MENSAJE&gt;
+ * &lt;/RESPONSE&gt;
  * </pre>
- * La operacion se considera APROBADA cuando NUM_AUTORIZACION es un numero positivo
- * (una autorizacion real); -1 u otro valor significa que NO se aplico.
+ * Algunos entornos devuelven raiz &lt;AUTORIZACION&gt; con los campos planos
+ * (CODIGO_MENSAJE, MENSAJE como texto). El parser tolera ambos: busca cada dato
+ * por nombre de etiqueta sin importar la estructura. NUNCA lanza excepciones;
+ * si el XML es ilegible devuelve null para que la capa de negocio concilie.
+ *
+ * APROBADA solo si NUM_AUTORIZACION es un entero positivo.
  */
 @Getter
 @Setter
-@XmlRootElement(name = "AUTORIZACION")
-@XmlAccessorType(XmlAccessType.FIELD)
 public class SendTxRespuestaXml {
 
-    @XmlElement(name = "NUM_AUTORIZACION")
     private String numAutorizacion;
-
-    @XmlElement(name = "CODIGO_MENSAJE")
     private String codigoMensaje;
-
-    @XmlElement(name = "MENSAJE")
     private String mensaje;
-
-    @XmlElement(name = "ID_TX")
     private String idTx;
 
     public String codigo() {
@@ -60,5 +60,72 @@ public class SendTxRespuestaXml {
         } catch (NumberFormatException e) {
             return false;
         }
+    }
+
+    /**
+     * Parseo tolerante. Devuelve null si el cuerpo no es un XML legible de GestoPago.
+     */
+    public static SendTxRespuestaXml parse(String xml) {
+        if (xml == null || xml.isBlank()) {
+            return null;
+        }
+        try {
+            DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
+            f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            f.setExpandEntityReferences(false);
+            Document doc = f.newDocumentBuilder()
+                    .parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+
+            String raiz = doc.getDocumentElement() != null
+                    ? doc.getDocumentElement().getNodeName() : "";
+            if (!"RESPONSE".equalsIgnoreCase(raiz) && !"AUTORIZACION".equalsIgnoreCase(raiz)) {
+                return null;
+            }
+
+            SendTxRespuestaXml r = new SendTxRespuestaXml();
+            r.numAutorizacion = texto(doc, "NUM_AUTORIZACION");
+            r.idTx = texto(doc, "ID_TX");
+
+            // codigo: <CODIGO> (RESPONSE) o <CODIGO_MENSAJE> (AUTORIZACION plano)
+            String cod = texto(doc, "CODIGO");
+            if (cod == null) cod = texto(doc, "CODIGO_MENSAJE");
+            r.codigoMensaje = cod;
+
+            // texto: <TEXTO> (anidado) o el texto de <MENSAJE> cuando es plano
+            String msg = texto(doc, "TEXTO");
+            if (msg == null) msg = textoDirecto(doc, "MENSAJE");
+            r.mensaje = msg;
+
+            return r;
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    /** Primer elemento con ese nombre, su texto (recursivo). */
+    private static String texto(Document doc, String tag) {
+        NodeList nl = doc.getElementsByTagName(tag);
+        if (nl.getLength() == 0) return null;
+        String t = nl.item(0).getTextContent();
+        return (t == null || t.isBlank()) ? null : t.trim();
+    }
+
+    /** Texto directo de un elemento (ignora hijos-elemento); para &lt;MENSAJE&gt; plano. */
+    private static String textoDirecto(Document doc, String tag) {
+        NodeList nl = doc.getElementsByTagName(tag);
+        if (nl.getLength() == 0) return null;
+        Element el = (Element) nl.item(0);
+        // si tiene hijos-elemento (CODIGO/TEXTO), no es texto plano
+        NodeList hijos = el.getChildNodes();
+        StringBuilder sb = new StringBuilder();
+        boolean tieneElementos = false;
+        for (int i = 0; i < hijos.getLength(); i++) {
+            Node h = hijos.item(i);
+            if (h.getNodeType() == Node.ELEMENT_NODE) { tieneElementos = true; break; }
+            if (h.getNodeType() == Node.TEXT_NODE && h.getNodeValue() != null) sb.append(h.getNodeValue());
+        }
+        if (tieneElementos) return null;
+        String t = sb.toString().trim();
+        return t.isEmpty() ? null : t;
     }
 }

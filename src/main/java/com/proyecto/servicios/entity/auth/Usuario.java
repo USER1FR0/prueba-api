@@ -1,5 +1,6 @@
 package com.proyecto.servicios.entity.auth;
 
+import com.proyecto.servicios.catalogo.Rol;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -30,8 +31,20 @@ public class Usuario {
     @Column(name = "password_hash", nullable = false, length = 100)
     private String passwordHash;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "rol", nullable = false, length = 20)
+    private Rol rol;
+
     @Column(name = "activo", nullable = false)
     private Boolean activo = true;
+
+    /** Secreto TOTP (Google Authenticator). Se genera en el primer login. */
+    @Column(name = "totp_secret", length = 64)
+    private String totpSecret;
+
+    /** true cuando el usuario ya escaneo el QR y confirmo su primer codigo. */
+    @Column(name = "totp_enrolado", nullable = false)
+    private Boolean totpEnrolado = false;
 
     @Column(name = "fecha_creacion", nullable = false, updatable = false)
     private LocalDateTime fechaCreacion;

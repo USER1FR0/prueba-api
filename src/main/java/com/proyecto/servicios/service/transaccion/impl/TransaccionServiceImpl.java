@@ -14,7 +14,7 @@ import com.proyecto.servicios.exception.OperacionNoAutorizadaException;
 import com.proyecto.servicios.exception.ProveedorNoDisponibleException;
 import com.proyecto.servicios.exception.RecursoNoEncontradoException;
 import com.proyecto.servicios.exception.ReglaNegocioException;
-import com.proyecto.servicios.exception.TransaccionRechazadaException;
+import com.proyecto.servicios.service.auth.CorreoService;
 import com.proyecto.servicios.model.transaccion.request.TransaccionRequest;
 import com.proyecto.servicios.model.transaccion.response.TransaccionResponse;
 import com.proyecto.servicios.repositories.onboarding.ClienteRepository;
@@ -27,6 +27,8 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Pageable;
+import com.proyecto.servicios.repositories.onboarding.PaginacionFiltro;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -68,6 +70,7 @@ public class TransaccionServiceImpl implements TransaccionService {
     private final BigDecimal montoMaximo;
     private final BigDecimal topeDiario;
     private final int ventanaAntiduplicadoSeg;
+    private final CorreoService correoService;
     private final SecureRandom random = new SecureRandom();
 
     public TransaccionServiceImpl(ClienteRepository clienteRepository,
@@ -81,7 +84,8 @@ public class TransaccionServiceImpl implements TransaccionService {
                                   @Value("${gestopago.tx.zona-horaria}") String zonaHoraria,
                                   @Value("${gestopago.tx.monto-maximo}") BigDecimal montoMaximo,
                                   @Value("${gestopago.tx.tope-diario}") BigDecimal topeDiario,
-                                  @Value("${gestopago.tx.ventana-antiduplicado-seg}") int ventanaAntiduplicadoSeg) {
+                                  @Value("${gestopago.tx.ventana-antiduplicado-seg}") int ventanaAntiduplicadoSeg,
+                                  CorreoService correoService) {
         this.clienteRepository = clienteRepository;
         this.cuentaRepository = cuentaRepository;
         this.transaccionRepository = transaccionRepository;
@@ -94,6 +98,7 @@ public class TransaccionServiceImpl implements TransaccionService {
         this.montoMaximo = montoMaximo;
         this.topeDiario = topeDiario;
         this.ventanaAntiduplicadoSeg = ventanaAntiduplicadoSeg;
+        this.correoService = correoService;
     }
 
     @Override
@@ -131,7 +136,29 @@ public class TransaccionServiceImpl implements TransaccionService {
         ResultadoProveedor resultado = gateway.enviar(tx.getPayloadEnviado());
 
         // 7. Resolver segun la respuesta
-        return resolver(tx, resultado);
+        TransaccionResponse respuesta = resolver(tx, resultado);
+
+        // 8. Comprobante automatico por correo (aplicada o en confirmacion).
+        if (respuesta.estado() == EstadoTransaccion.APLICADA
+                || respuesta.estado() == EstadoTransaccion.EN_CONFIRMACION
+                || respuesta.estado() == EstadoTransaccion.RECHAZADA) {
+            correoService.enviarComprobante(
+                    correoAutenticado,
+                    respuesta.nombreProducto(),
+                    respuesta.servicio(),
+                    respuesta.referenciaOperacion(),
+                    respuesta.monto() != null ? respuesta.monto().toPlainString() : "0.00",
+                    respuesta.estado().name(),
+                    respuesta.numAutorizacion(),
+                    respuesta.numeroCuenta(),
+                    respuesta.saldoCuenta() != null ? respuesta.saldoCuenta().toPlainString() : null,
+                    respuesta.fecha() != null
+                            ? respuesta.fecha().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))
+                            : "-",
+                    producto.getLegend(),
+                    producto.getIdServicio());
+        }
+        return respuesta;
     }
 
     @Override
@@ -143,6 +170,28 @@ public class TransaccionServiceImpl implements TransaccionService {
             throw new OperacionNoAutorizadaException("La operacion no pertenece al usuario de la sesion.");
         }
         return toResponse(tx);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<TransaccionResponse> historial(String correoAutenticado, Integer page, Integer size) {
+        Pageable pageable = PaginacionFiltro.de(page, size);
+        return transaccionRepository
+                .findByCuenta_Cliente_CorreoOrderByFechaCreacionDesc(correoAutenticado, pageable)
+                .stream()
+                .map(TransaccionServiceImpl::toResponse)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<TransaccionResponse> historialDeCliente(Long clienteId, Integer page, Integer size) {
+        Pageable pageable = PaginacionFiltro.de(page, size);
+        return transaccionRepository
+                .findByCuenta_Cliente_IdOrderByFechaCreacionDesc(clienteId, pageable)
+                .stream()
+                .map(TransaccionServiceImpl::toResponse)
+                .toList();
     }
 
     // ---------- Flujo interno ----------
@@ -161,15 +210,15 @@ public class TransaccionServiceImpl implements TransaccionService {
         if (resultado.xml().aprobada()) {
             return toResponse(registroSaldo.aplicar(tx.getId(), resultado));
         }
-        // Hay respuesta y NO fue aprobada (ej. NUM_AUTORIZACION -1): se rechaza y se devuelve el saldo
-        registroSaldo.devolver(tx.getId(), resultado, EstadoTransaccion.RECHAZADA);
-        throw new TransaccionRechazadaException("La operacion fue rechazada por el proveedor.");
+        // Hay respuesta y NO fue aprobada (ej. NUM_AUTORIZACION -1): se rechaza y se devuelve el saldo.
+        // Se DEVUELVE como operacion completada-pero-rechazada (no excepcion) para que quede en el
+        // historial, se envie comprobante por correo y el front muestre el comprobante con el motivo.
+        return toResponse(registroSaldo.devolver(tx.getId(), resultado, EstadoTransaccion.RECHAZADA));
     }
 
     /** Replay idempotente: devuelve el resultado almacenado con la misma semantica que el original. */
     private TransaccionResponse segunEstado(Transaccion tx) {
         return switch (tx.getEstado()) {
-            case RECHAZADA -> throw new TransaccionRechazadaException("La operacion fue rechazada por el proveedor.");
             case NO_ENVIADA -> throw new ProveedorNoDisponibleException(
                     "No fue posible conectar con el proveedor; no se realizo ningun cargo.");
             default -> toResponse(tx); // APLICADA (200) o EN_CONFIRMACION (202)
@@ -235,13 +284,13 @@ public class TransaccionServiceImpl implements TransaccionService {
             } else {
                 telefono = request.getTelefono();
             }
-            return new DatosPago(telefono, null, false);
+            return new DatosPago(telefono, null, false, producto.getProducto(), producto.getServicio());
         }
         if (Integer.valueOf(TIPO_FRONT_SERVICIO).equals(tipoFront)) {
             if (request.getReferencia() == null || request.getReferencia().isBlank()) {
                 throw new ReglaNegocioException("La referencia es obligatoria para el pago de este servicio.");
             }
-            return new DatosPago(canjeable ? TELEFONO_CANJEABLES : TELEFONO_SERVICIOS, request.getReferencia(), true);
+            return new DatosPago(canjeable ? TELEFONO_CANJEABLES : TELEFONO_SERVICIOS, request.getReferencia(), true, producto.getProducto(), producto.getServicio());
         }
         throw new ReglaNegocioException("El tipo de producto no se puede pagar con este servicio.");
     }
@@ -254,6 +303,8 @@ public class TransaccionServiceImpl implements TransaccionService {
         tx.setIdProducto(request.getIdProducto());
         tx.setTelefono(datos.telefono());
         tx.setReferencia(datos.referencia());
+        tx.setProductoNombre(datos.nombreProducto());
+        tx.setServicioNombre(datos.servicio());
         tx.setMonto(request.getMonto());
         tx.setPayloadEnviado(payloadJson(tx, datos));
         return tx;
@@ -314,6 +365,8 @@ public class TransaccionServiceImpl implements TransaccionService {
                 tx.getCuenta().getSaldo(),
                 tx.getIdServicio(),
                 tx.getIdProducto(),
+                tx.getProductoNombre(),
+                tx.getServicioNombre(),
                 tx.getMonto(),
                 tx.getNumAutorizacion(),
                 tx.getCodigoProveedor(),
@@ -321,5 +374,6 @@ public class TransaccionServiceImpl implements TransaccionService {
     }
 
     /** Datos derivados del producto para armar el payload. */
-    private record DatosPago(String telefono, String referencia, boolean pagoServicio) {}
+    private record DatosPago(String telefono, String referencia, boolean pagoServicio,
+                             String nombreProducto, String servicio) {}
 }
